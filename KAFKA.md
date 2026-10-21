@@ -480,5 +480,5 @@ Test files in `tests/Feature/Kafka/`:
 | `OrderEventsKafkaTest.php` | `order.placed`/`order.status_changed` payloads, analytics rows, notifications + low-stock |
 | `PaymentEventsKafkaTest.php` | Webhook → publish + processor marks paid, idempotency, retry→DLQ, failed webhook cancels order |
 
-See [`kafka-migration-summary.json`](kafka-migration-summary.json) for a change-by-change
+See [`docs/kafka-migration-summary.json`](docs/kafka-migration-summary.json) for a change-by-change
 record of the migration.

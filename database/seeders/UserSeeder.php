@@ -13,11 +13,13 @@ class UserSeeder extends Seeder
      */
     public function run(): void
     {
-        $admin = User::firstOrCreate(
-            ['email' => 'admin@admin.com'],
-            ['name' => 'Admin User', 'password' => Hash::make("password")],
-        );
-        $admin->assignRole('admin');
+        if (config('app.seed_default_admin')) {
+            $admin = User::firstOrCreate(
+                ['email' => 'admin@admin.com'],
+                ['name' => 'Admin User', 'password' => Hash::make("password")],
+            );
+            $admin->assignRole('admin');
+        }
 
         User::firstOrCreate(
             ['email' => 'test@test.com'],

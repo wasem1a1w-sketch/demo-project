@@ -125,4 +125,7 @@ return [
         'store' => env('APP_MAINTENANCE_STORE', 'database'),
     ],
 
+
+    'seed_default_admin' => env('SEED_DEFAULT_ADMIN', false),
+
 ];

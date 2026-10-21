@@ -12,7 +12,7 @@ class ClientSeeder extends Seeder
         $users = User::factory(100)->create();
 
         foreach ($users as $user) {
-            $user->assignRole('Client');
+            $user->assignRole('client');
 
             $addressCount = fake()->numberBetween(1, 2);
             for ($i = 0; $i < $addressCount; $i++) {
