@@ -18,9 +18,9 @@ class UserSeeder extends Seeder
                 ['email' => 'admin@admin.com'],
                 ['name' => 'Admin User', 'password' => Hash::make("password")],
             );
-            $admin->assignRole('admin');
+            $admin->assignRole('admin');   
         }
-
+        
         User::firstOrCreate(
             ['email' => 'test@test.com'],
             ['name' => 'Test User', 'password' => Hash::make("password")],

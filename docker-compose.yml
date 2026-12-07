@@ -7,6 +7,7 @@ services:
       - "8090:8080"
     environment:
       - APP_ENV=local
+      - APP_KEY=base64:kBmpwiH2kQZKh+SPsSty5mRpubZFXEbFEM/1w1G9eYU=
       - APP_DEBUG=true
       - APP_URL=http://localhost:8090
       - DB_CONNECTION=mysql
@@ -17,7 +18,8 @@ services:
       - DB_PASSWORD=myproject
       - SESSION_DRIVER=database
       - CACHE_STORE=database
-      - QUEUE_CONNECTION=sync
+      - QUEUE_CONNECTION=database
+      - RUN_QUEUE_WORKER=false
       - BROADCAST_CONNECTION=reverb
       - BROADCAST_DRIVER=reverb
       - REVERB_APP_ID=myproject-app
@@ -49,6 +51,7 @@ services:
       - "8081:8081"
     environment:
       - APP_ENV=local
+      - APP_KEY=base64:kBmpwiH2kQZKh+SPsSty5mRpubZFXEbFEM/1w1G9eYU=
       - APP_DEBUG=true
       - APP_URL=http://localhost:8090
       - DB_CONNECTION=mysql
@@ -59,7 +62,7 @@ services:
       - DB_PASSWORD=myproject
       - SESSION_DRIVER=database
       - CACHE_STORE=database
-      - QUEUE_CONNECTION=sync
+      - QUEUE_CONNECTION=database
       - BROADCAST_CONNECTION=reverb
       - BROADCAST_DRIVER=reverb
       - REVERB_APP_ID=myproject-app
@@ -73,6 +76,45 @@ services:
     depends_on:
       db:
         condition: service_healthy
+
+  queue:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    # Recycle the worker hourly; restart: unless-stopped brings it back.
+    command: php artisan queue:work --queue=default --tries=3 --timeout=60 --sleep=3 --max-time=3600
+    restart: unless-stopped
+    environment:
+      - APP_ENV=local
+      - APP_KEY=base64:kBmpwiH2kQZKh+SPsSty5mRpubZFXEbFEM/1w1G9eYU=
+      - APP_DEBUG=true
+      - APP_URL=http://localhost:8090
+      - DB_CONNECTION=mysql
+      - DB_HOST=db
+      - DB_PORT=3306
+      - DB_DATABASE=myproject
+      - DB_USERNAME=myproject
+      - DB_PASSWORD=myproject
+      - SESSION_DRIVER=database
+      - CACHE_STORE=database
+      - QUEUE_CONNECTION=database
+      - BROADCAST_CONNECTION=reverb
+      - BROADCAST_DRIVER=reverb
+      - REVERB_APP_ID=myproject-app
+      - REVERB_APP_KEY=myproject-key
+      - REVERB_APP_SECRET=myproject-secret
+      - REVERB_HOST=reverb
+      - REVERB_PORT=8081
+      - REVERB_SCHEME=http
+      - KAFKA_BROKERS=kafka:29092
+    depends_on:
+      db:
+        condition: service_healthy
+      reverb:
+        condition: service_started
+    volumes:
+      - app_storage:/app/storage
+      - app_public_uploads:/app/public/uploads
 
   kafka:
     image: apache/kafka:3.9.1

@@ -15,6 +15,7 @@ A full-stack e-commerce platform built with **Laravel 13, Vue 3 and Inertia.js**
 - **Enum state machines** — Order / Payment / Review statuses are PHP 8.1 backed enums with validated transition matrices; stock restoration on cancellation is part of the transition path, not an afterthought.
 - **Observability** — Laravel Pulse, a crash-safe exception tracker with an admin viewer, and a Kafka-fed activity log.
 - **32-permission RBAC** (Spatie) enforced at middleware, route and UI layers; realtime notifications over Laravel Reverb.
+- **Kubernetes manifests** — a kind + Kustomize stack with separate web, Reverb, queue, Kafka consumer, dispatcher and scheduler workloads; migrations run as a Job. See [`K8S.md`](K8S.md).
 
 | Homepage | Shop | Cart |
 |----------|------|------|
@@ -74,8 +75,8 @@ Raw string statuses allow impossible transitions (`shipped → pending`). Backed
 **Why idempotent consumers?**
 Kafka gives at-least-once delivery: a consumer that crashes after doing the work but before committing will see the message again. Payments deduplicate by claiming the envelope's UUID in a `processed_payment_events` table (unique index) before processing, and release the claim on failure so retries can re-claim. Net effect is effectively-once without needing broker-side transactions.
 
-**Why is the queue `sync`?**
-Broadcast events use `ShouldBroadcastNow`, so notifications go out synchronously and no queue worker is required at this scale. Durability for business events is already handled by the outbox. For higher throughput I'd move to Redis + queued jobs; the tradeoff is documented in "Known tradeoffs" below.
+**Why a database queue?**
+Broadcast events implement `ShouldBroadcast`, so they are queued and delivered by a `queue:work` worker instead of blocking the request that triggered them. Sessions and cache already live in MySQL, so using the `jobs` / `failed_jobs` tables keeps Redis out of the stack while still giving retries and a failed-job trail. Kafka remains the durable bus for business events; the Laravel queue only carries framework work such as broadcasts. A queue worker is a separate process in both Compose and Kubernetes. For higher throughput the next step is Redis (or SQS) plus Horizon.
 
 ---
 
@@ -101,7 +102,7 @@ Broadcast events use `ShouldBroadcastNow`, so notifications go out synchronously
 | Payments | Stripe Checkout Sessions, PayPal Orders API v2 (both with mock modes) |
 | RBAC | Spatie Laravel Permission (32 permissions) |
 | Monitoring | Laravel Pulse + custom exception tracker |
-| Server / deploy | FrankenPHP (Caddy) → Docker → Railway |
+| Server / deploy | FrankenPHP (Caddy) → Docker → Railway, or Kubernetes (kind/Kustomize) |
 | Build / CSS | Vite 8, Tailwind CSS v4, ApexCharts, Ziggy |
 | Tests | PHPUnit 12, Vitest 3 |
 
@@ -139,7 +140,7 @@ Feature tests never touch a real broker — the fake broker's captured messages 
 | Client | `App.Models.User.{id}` (self) | Laravel `notifications` table, bell in shop layout |
 | Admin | `admin.notifications` (requires `admin.access`) | `admin_notifications` + read-pivot, own bell |
 
-Both broadcast synchronously (`ShouldBroadcastNow`). Test: `php artisan notify:test {userId} [--admin]`.
+Both implement `ShouldBroadcast` and are delivered by the `database` queue worker (`php artisan queue:work` or the Compose/Kubernetes `queue` workload). Test: `php artisan notify:test {userId} [--admin]`.
 
 ## Observability
 
@@ -199,6 +200,7 @@ php artisan reverb:start --host=127.0.0.1 --port=8081
 |---|---|---|
 | `app` | 8090 → 8080 | FrankenPHP/Caddy, mounts storage + uploads |
 | `reverb` | 8081 | WebSocket server |
+| `queue` | — | `queue:work` database queue worker (broadcasts) |
 | `db` | 3307 → 3306 | MySQL 8, healthcheck |
 | `kafka` | 9092 | KRaft single-node (broker + controller), auto-create topics |
 | `kafka-ui` | 8082 | cluster UI |
@@ -206,6 +208,21 @@ php artisan reverb:start --host=127.0.0.1 --port=8081
 Consumer workers and the outbox dispatcher run under the in-app watchdog: `php artisan kafka:workers watch` (scheduled every minute) — no Supervisor/systemd needed.
 
 > The Kafka producer/consumer path needs the `rdkafka` PHP extension. Locally it is built into `~/.local`; use the `bin/php` wrapper so artisan/composer/phpunit resolve it.
+>
+> Compose uses a fixed local-only `APP_KEY` so the app, Reverb and queue containers share one encryption key. Kubernetes generates its own Secret instead.
+
+## Kubernetes (kind)
+
+The [`k8s/`](k8s) directory contains a Kustomize base plus a kind overlay: FrankenPHP, Reverb, the database queue worker, four Kafka consumers, the outbox dispatcher, the scheduler, MySQL and Kafka all run as separate workloads. Migrations run as a Kubernetes Job rather than at container boot.
+
+```bash
+make k8s-up     # create kind cluster, build/load image, apply, migrate
+make k8s-status
+make k8s-logs
+make k8s-down
+```
+
+Requires Docker access for kind. Full walkthrough, design notes and exercises: [`K8S.md`](K8S.md).
 
 ## Project structure (condensed)
 
@@ -229,7 +246,7 @@ tests/                Feature/ (~40), Unit/, frontend/ (Vitest), Support/ (Kafka
 
 ## Known tradeoffs & what I'd do next
 
-- **Queue is `sync`.** Broadcasts use `ShouldBroadcastNow` so nothing is queued. Fine at this scale; for higher throughput I'd move to Redis + queued jobs and re-examine broadcast timing.
+- **Database queue, single worker.** Broadcasts are queued in MySQL and handled by one `queue:work` process. It adds a worker to run and `retry_after` tuning, but keeps Redis out of the stack; for higher throughput I'd move to Redis/SQS and add Horizon.
 - **Migrations show iteration.** Variant system and `is_admin` were added then removed; for a clean history I'd squash before a v1.0 tag. I kept the churn as-is because it documents real decisions.
 - **Cashier tables are scaffolding.** Subscription/customer tables exist from `laravel/cashier` but billing beyond one-time Stripe payments is unused.
 - **No frontend E2E.** Backend coverage is broad; browser tests are Dusk stubs. I'd add Playwright for the checkout path.
@@ -243,6 +260,7 @@ tests/                Feature/ (~40), Unit/, frontend/ (Vitest), Support/ (Kafka
 | File | Content |
 |---|---|
 | [`KAFKA.md`](KAFKA.md) | Kafka deep dive: outbox lifecycle, every producer/consumer, delivery guarantees, failure scenarios, ops runbook |
+| [`K8S.md`](K8S.md) | Kubernetes walkthrough: kind + Kustomize stack, workloads, migrations, scaling, exercises |
 | [`CHANGELOG.md`](CHANGELOG.md) | Refactoring history: FormRequests, N+1 fixes, service extraction, state machine |
 | [`CODEBASE_OVERVIEW.md`](CODEBASE_OVERVIEW.md) | Machine-readable architecture reference (full route/model/service/Kafka detail) |
 | [`CV_BULLETS.md`](CV_BULLETS.md) | Resume-ready project bullets + interview cheat-sheet |

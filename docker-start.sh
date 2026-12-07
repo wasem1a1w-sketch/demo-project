@@ -109,6 +109,15 @@ echo "Starting Laravel scheduler..."
 su -s /bin/sh www-data -c "php artisan schedule:work > /dev/null 2>&1" &
 disown || true
 
+# 10b. Run the database queue worker (queued broadcasts/jobs). Compose runs
+# this as a separate service and sets RUN_QUEUE_WORKER=false here.
+QUEUE_DRIVER="${QUEUE_CONNECTION:-$(grep -E '^QUEUE_CONNECTION=' /app/.env 2>/dev/null | tail -1 | cut -d= -f2- || true)}"
+if [ "${RUN_QUEUE_WORKER:-true}" = "true" ] && [ "$QUEUE_DRIVER" = "database" ]; then
+  echo "Starting database queue worker..."
+  su -s /bin/sh www-data -c "php artisan queue:work --queue=default --tries=3 --timeout=60 --sleep=3" &
+  disown || true
+fi
+
 # 11. Hand off execution control to FrankenPHP
 echo "Starting FrankenPHP web server..."
 exec su -s /bin/sh www-data -c "/usr/local/bin/frankenphp run --config /etc/caddy/Caddyfile"

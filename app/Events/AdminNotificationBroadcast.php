@@ -5,9 +5,9 @@ namespace App\Events;
 use App\Models\AdminNotification;
 use Illuminate\Broadcasting\Channel;
 use Illuminate\Broadcasting\PrivateChannel;
-use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
+use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
 
-class AdminNotificationBroadcast implements ShouldBroadcastNow
+class AdminNotificationBroadcast implements ShouldBroadcast
 {
     public function __construct(
         public AdminNotification $notification

@@ -1,0 +1,63 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: reverb
+  labels:
+    app: reverb
+    app.kubernetes.io/part-of: myproject
+spec:
+  replicas: 1
+  # One Reverb instance without Redis scaling: never run two during a rollout,
+  # or clients can connect to different instances and miss broadcasts.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: reverb
+  template:
+    metadata:
+      labels:
+        app: reverb
+    spec:
+      securityContext:
+        runAsUser: 33
+        runAsGroup: 33
+      containers:
+        - name: reverb
+          image: myproject
+          imagePullPolicy: IfNotPresent
+          command:
+            - php
+            - artisan
+            - reverb:start
+            - --host=0.0.0.0
+            - --port=8081
+          ports:
+            - name: ws
+              containerPort: 8081
+          envFrom:
+            - configMapRef:
+                name: app-config
+            - secretRef:
+                name: app-secrets
+          readinessProbe:
+            tcpSocket:
+              port: ws
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            tcpSocket:
+              port: ws
+            initialDelaySeconds: 20
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi

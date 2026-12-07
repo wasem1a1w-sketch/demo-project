@@ -1,0 +1,72 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: queue-worker
+  labels:
+    app: queue-worker
+    app.kubernetes.io/part-of: myproject
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: queue-worker
+  template:
+    metadata:
+      labels:
+        app: queue-worker
+    spec:
+      # Longer than the queue job timeout so SIGTERM can finish the current job.
+      terminationGracePeriodSeconds: 90
+      securityContext:
+        runAsUser: 33
+        runAsGroup: 33
+        fsGroup: 33
+      initContainers:
+        - name: wait-for-db
+          image: busybox:1.36
+          command:
+            - sh
+            - -c
+            - until nc -z mysql 3306; do echo "waiting for mysql"; sleep 2; done
+      containers:
+        - name: queue-worker
+          image: myproject
+          imagePullPolicy: IfNotPresent
+          command:
+            - php
+            - artisan
+            - queue:work
+            - --queue=default
+            - --tries=3
+            - --timeout=60
+            - --sleep=3
+            - --max-time=3600
+          envFrom:
+            - configMapRef:
+                name: app-config
+            - secretRef:
+                name: app-secrets
+          volumeMounts:
+            - name: storage
+              mountPath: /app/storage
+            - name: uploads
+              mountPath: /app/public/uploads
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+      volumes:
+        - name: storage
+          persistentVolumeClaim:
+            claimName: app-storage
+        - name: uploads
+          persistentVolumeClaim:
+            claimName: app-uploads

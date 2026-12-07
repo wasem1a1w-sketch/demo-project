@@ -72,7 +72,7 @@ class Outbox
             try {
                 $envelope = EventEnvelope::fromArray($message->payload);
 
-                $this->publisher->publish($message->topic, $envelope->eventType, $envelope->data, $envelope->key);
+                $this->publisher->publish($message->topic, $envelope->eventType, $envelope->data, $envelope->key , $envelope->eventId);
 
                 OutboxMessage::where('id', $message->id)->update([
                     'status' => OutboxMessage::STATUS_SENT,

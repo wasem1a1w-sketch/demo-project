@@ -1,0 +1,29 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: myproject
+
+resources:
+  - namespace.yaml
+  - configmap.yaml
+  - pvc-storage.yaml
+  - pvc-uploads.yaml
+  - app-deployment.yaml
+  - app-service.yaml
+  - reverb-deployment.yaml
+  - reverb-service.yaml
+  - queue-worker-deployment.yaml
+  - worker-activity-logs.yaml
+  - worker-order-notifications.yaml
+  - worker-order-analytics.yaml
+  - worker-payments.yaml
+  - dispatcher-deployment.yaml
+  - scheduler-deployment.yaml
+  - mysql-statefulset.yaml
+  - mysql-service.yaml
+  - kafka-statefulset.yaml
+  - kafka-service.yaml
+  - kafka-ui-deployment.yaml
+  - kafka-ui-service.yaml
+  - migrate-job.yaml
+  - ingress.yaml

@@ -29,6 +29,7 @@ myproject
 /storage/logs/kafka
 /storage/pail
 /vendor
+/k8s/overlays/local/secrets.env
 _ide_helper.php
 Homestead.json
 Homestead.yaml

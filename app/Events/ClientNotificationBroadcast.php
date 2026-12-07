@@ -3,10 +3,10 @@
 namespace App\Events;
 
 use Illuminate\Broadcasting\PrivateChannel;
-use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
+use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
 use Illuminate\Support\Str;
 
-class ClientNotificationBroadcast implements ShouldBroadcastNow
+class ClientNotificationBroadcast implements ShouldBroadcast
 {
     public function __construct(
         public string $type,

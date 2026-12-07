@@ -26,7 +26,7 @@
 | Frontend | Vue 3.5 (Composition API) + Inertia.js v3 (`inertiajs/inertia-laravel` ^3.0) |
 | State | Pinia 3 (5 stores) |
 | Database | MySQL 8.0 (dev/prod); SQLite in-memory (CI) |
-| Queue | `sync` (no worker needed — broadcasts are `ShouldBroadcastNow`) |
+| Queue | `database` (`queue:work` worker — broadcasts are `ShouldBroadcast`) |
 | Realtime | Laravel Reverb + Laravel Echo + Pusher JS client |
 | Streaming | Apache Kafka 3.9.1 (KRaft) via `mateusjunges/laravel-kafka` ^2.11, `rdkafka` PHP ext |
 | Payments | Stripe Checkout Sessions (`laravel/cashier` + `stripe/stripe-php`), PayPal Orders API v2 (capture intent), offline manual |
@@ -86,7 +86,7 @@ app/
   Enums/
     OrderStatus.php  PaymentStatus.php  ReviewStatus.php   // backed enums + transition matrix
   Events/
-    AdminNotificationBroadcast.php  ClientNotificationBroadcast.php   // ShouldBroadcastNow
+    AdminNotificationBroadcast.php  ClientNotificationBroadcast.php   // ShouldBroadcast (queued)
   Exceptions/
     InvalidStateTransitionException.php  RetryableException.php
   Http/
@@ -481,9 +481,9 @@ Two fully separate scopes:
 | UI | NotificationBell in ShopLayout | bell in AdminLayout |
 | Store | Pinia `notificationStore` | same |
 
-Both `ShouldBroadcastNow` → synchronous broadcast, no queue worker.
+Both implement `ShouldBroadcast` → queued; a `queue:work` worker delivers them.
 
-Env: `BROADCAST_CONNECTION=reverb`, `QUEUE_CONNECTION=sync`, `VITE_REVERB_{HOST,PORT,SCHEME}`, `VITE_REVERB_APP_KEY`.
+Env: `BROADCAST_CONNECTION=reverb`, `QUEUE_CONNECTION=database`, `REVERB_{HOST,PORT,SCHEME}` (server-to-server), `VITE_REVERB_{HOST,PORT,SCHEME}`, `VITE_REVERB_APP_KEY` (dev only).
 
 Smoke test: `php artisan notify:test {userId}` (client, ephemeral no-DB) / `--admin`.
 
@@ -644,7 +644,7 @@ FrankenPHP on `$PORT`; auto-generates APP_KEY; env from dashboard. Live: `demo-p
 
 ### Key env vars (`.env.example`)
 
-`APP_ENV/APP_KEY/APP_URL` · `DB_{CONNECTION,HOST,DATABASE,USERNAME,PASSWORD}` · `SESSION_DRIVER=database` · `CACHE_STORE=database` · `QUEUE_CONNECTION=sync` · `BROADCAST_CONNECTION=reverb` · `REVERB_{APP_ID,APP_KEY,APP_SECRET,HOST,PORT,SCHEME}` + `VITE_REVERB_*` · `STRIPE_{KEY,SECRET}` · `PAYPAL_{CLIENT_ID,SECRET}` · `KAFKA_{BROKERS,CONSUMER_GROUP_ID,OFFSET_RESET,AUTO_COMMIT}` · `SLOW_DEMO`/`SLOW_DEMO_ROWS` · `PULSE_{ENABLED,PATH}`
+`APP_ENV/APP_KEY/APP_URL` · `DB_{CONNECTION,HOST,DATABASE,USERNAME,PASSWORD}` · `SESSION_DRIVER=database` · `CACHE_STORE=database` · `QUEUE_CONNECTION=database` · `BROADCAST_CONNECTION=reverb` · `REVERB_{APP_ID,APP_KEY,APP_SECRET,HOST,PORT,SCHEME}` + `VITE_REVERB_*` · `STRIPE_{KEY,SECRET}` · `PAYPAL_{CLIENT_ID,SECRET}` · `KAFKA_{BROKERS,CONSUMER_GROUP_ID,OFFSET_RESET,AUTO_COMMIT}` · `KAFKA_MANAGED_WORKERS` · `SLOW_DEMO`/`SLOW_DEMO_ROWS` · `PULSE_{ENABLED,PATH}`
 
 ### Dev workflow
 
@@ -683,7 +683,7 @@ composer test     # config:clear + artisan test
 6. **Thin controllers**: validation in FormRequests (21), business logic in Services. Controllers only orchestrate + catch.
 7. **N+1 discipline**: preload before loops (Product in placeOrder, `withAvg/withCount` wishlist, `loadAncestors` category, `with('user')` admin orders).
 8. **Crash-safe telemetry**: ExceptionTracker + outbox dispatch swallow their own errors — telemetry must never break commerce flows.
-9. **Queue = sync**: broadcast events use `ShouldBroadcastNow`. Switching to async queue requires revisiting this.
+9. **Queue = database**: broadcast events use `ShouldBroadcast`, delivered by a `queue:work` worker. Redis/SQS is the next step at higher throughput.
 10. **Two notification systems**: client (Laravel notifications, per-user channel) vs admin (single row + broadcast, pivot-on-read). Keep separate.
 11. **At-least-once everywhere**: consumers must tolerate duplicates (commit always in `finally` for payments; retries re-published as new messages).
 12. **rdkafka is external**: local PHP lacks ext — use `bin/php` wrapper; `KafkaWorkerManager` probes for a capable binary at runtime.

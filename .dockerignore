@@ -40,6 +40,10 @@ phpunit.xml.dist
 *.test
 *.spec
 
+# Kubernetes (manifests are not part of the runtime image; never bake secrets)
+k8s
+scripts/k8s
+
 # Misc
 *.md
 LICENSE

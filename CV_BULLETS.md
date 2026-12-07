@@ -113,7 +113,7 @@ Laravel Reverb · Stripe · PayPal · Spatie Permission · Laravel Pulse · Dock
 | "How do you avoid duplicate sends?" | CAS claim: `UPDATE ... SET status='processing' WHERE id=? AND status='pending'`; 0 rows affected → skip |
 | "Consumer crashes after doing the work, before commit?" | Event is redelivered; idempotency (unique claim / upsert) makes reprocessing safe |
 | "What breaks if Kafka is down?" | Nothing for the customer — rows stay `pending` in MySQL and are dispatched later; a DB rollback discards the event entirely (no ghost events) |
-| "Why is the queue `sync`?" | Broadcasts use `ShouldBroadcastNow` so no worker is needed; the outbox already guarantees durability — I'd move to Redis + workers at higher throughput |
+| "Why a database queue?" | Broadcasts use `ShouldBroadcast` and are delivered by a `queue:work` worker, so requests don't block on WebSocket delivery; MySQL `jobs` tables avoid adding Redis at this scale, and the outbox still guarantees business-event durability |
 | "How do you handle stock on cancellation?" | Single transition path: `Order::transitionStatus()` restores stock in the same transaction — covers admin, payment-failure and PayPal-cancel paths |
 
 ---

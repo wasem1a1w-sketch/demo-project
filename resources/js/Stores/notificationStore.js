@@ -54,12 +54,21 @@ export const useNotificationStore = defineStore('notifications', () => {
         console.log('[Notifications] Initializing Echo...', { userId, isAdmin });
 
         const reverbKey = document.head.querySelector('meta[name="reverb-key"]')?.content || import.meta.env.VITE_REVERB_APP_KEY;
+
+        // In dev the page is served by Vite/artisan while Reverb listens on its
+        // own port. Built assets are always served through the same origin that
+        // proxies /app to Reverb (Caddy, Railway, or a Kubernetes Ingress), so
+        // use the page's own port there instead of baking a build-time value.
+        const wsPort = import.meta.env.DEV
+            ? (Number(import.meta.env.VITE_REVERB_PORT) || 8081)
+            : (Number(window.location.port) || (window.location.protocol === 'https:' ? 443 : 80));
+
         echo.value = new Echo({
             broadcaster: 'reverb',
             key: reverbKey,
             wsPath: '/app',
             wsHost: window.location.hostname,
-            wsPort: Number(import.meta.env.VITE_REVERB_PORT) || 8080,
+            wsPort,
             forceTLS: window.location.protocol === 'https:',
             disableStats: true,
             enabledTransports: ['ws', 'wss'],

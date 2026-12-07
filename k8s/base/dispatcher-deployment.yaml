@@ -1,0 +1,54 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dispatcher
+  labels:
+    app: dispatcher
+    app.kubernetes.io/part-of: myproject
+spec:
+  # Outbox claims are compare-and-set, but one long-running loop is enough.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: dispatcher
+  template:
+    metadata:
+      labels:
+        app: dispatcher
+    spec:
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsUser: 33
+        runAsGroup: 33
+      initContainers:
+        - name: wait-for-dependencies
+          image: busybox:1.36
+          command:
+            - sh
+            - -c
+            - |
+              until nc -z mysql 3306; do echo "waiting for mysql"; sleep 2; done
+              until nc -z kafka 29092; do echo "waiting for kafka"; sleep 2; done
+      containers:
+        - name: dispatcher
+          image: myproject
+          imagePullPolicy: IfNotPresent
+          command:
+            - php
+            - artisan
+            - kafka:dispatch-loop
+            - --interval=10
+          envFrom:
+            - configMapRef:
+                name: app-config
+            - secretRef:
+                name: app-secrets
+          resources:
+            requests:
+              cpu: 25m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi

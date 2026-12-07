@@ -28,6 +28,13 @@ return [
      */
     'consumer_group_id' => env('KAFKA_CONSUMER_GROUP_ID', 'group'),
 
+    /*
+     | When true, the Laravel scheduler runs `kafka:workers watch` and keeps
+     | the consumer/dispatcher fleet alive as child processes. Set this to
+     | false on Kubernetes, where each worker is its own Deployment.
+     */
+    'managed_workers' => env('KAFKA_MANAGED_WORKERS', true),
+
     'consumer_timeout_ms' => env('KAFKA_CONSUMER_DEFAULT_TIMEOUT', 2000),
 
     /*

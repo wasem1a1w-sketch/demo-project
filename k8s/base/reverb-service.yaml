@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: reverb
+  labels:
+    app: reverb
+    app.kubernetes.io/part-of: myproject
+spec:
+  type: ClusterIP
+  selector:
+    app: reverb
+  ports:
+    - name: ws
+      port: 8081
+      targetPort: ws

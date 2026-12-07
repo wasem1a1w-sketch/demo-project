@@ -5,10 +5,12 @@
         caddy run-caddy-reverb docker-up docker-build docker-logs docker-shell \
         docker-everything kafka-up outbox-dispatch \
         consume-activity-logs consume-order-notifications consume-order-analytics consume-workers \
-        workers-watch pulse-work pulse-check notify-test prune-exceptions
+        workers-watch pulse-work pulse-check notify-test prune-exceptions \
+        k8s-up k8s-apply k8s-migrate k8s-status k8s-logs k8s-shell k8s-seed k8s-down \
+        k8s-kafka-ui k8s-render
 
 help: ## List targets
-	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-26s\033[0m %s\n", $$1, $$2}'
+	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-26s\033[0m %s\n", $$1, $$2}'
 
 # ── Setup / dev ──────────────────────────────────────────────
 setup: ## composer install + .env + key + migrate --seed + npm install + build
@@ -56,7 +58,7 @@ reverb: ## start reverb websocket server
 docker-build: ## build image
 	sudo docker compose build
 
-docker-up: ## start app + reverb + db
+docker-up: ## start app + reverb + queue + db
 	sudo docker compose up -d --build
 
 docker-logs: ## follow app logs
@@ -68,8 +70,8 @@ docker-shell: ## shell into app container
 kafka-up: ## start kafka + kafka-ui (UI: http://localhost:8082)
 	sudo docker compose up -d kafka kafka-ui
 
-docker-everything: ## full stack: app + db + reverb + kafka + consumers
-	sudo docker compose up -d --build app reverb && \
+docker-everything: ## full stack: app + db + reverb + queue + kafka + consumers
+	sudo docker compose up -d --build app reverb queue && \
 	sudo docker compose up -d kafka kafka-ui && \
 	sleep 5 && \
 	until sudo docker compose exec -T app php artisan --version >/dev/null 2>&1; do sleep 2; done && \
@@ -79,6 +81,37 @@ docker-everything: ## full stack: app + db + reverb + kafka + consumers
 	sudo docker compose exec -d app php artisan kafka:consume payments && \
 	sudo docker compose exec -d app php artisan kafka:dispatch-loop && \
 	echo 'Stack up: app :8090 | kafka-ui :8082'
+
+# ── Kubernetes (kind) ────────────────────────────────────────
+k8s-up: ## create kind cluster, build image, deploy full stack
+	./scripts/k8s/up.sh
+
+k8s-apply: ## apply manifests to the local kind cluster
+	kubectl apply -k k8s/overlays/local
+
+k8s-migrate: ## re-run the database migration Job
+	./scripts/k8s/migrate.sh
+
+k8s-status: ## show pods, services, ingress and PVCs
+	kubectl -n myproject get pods,svc,ingress,pvc
+
+k8s-logs: ## follow app logs
+	kubectl -n myproject logs -f deploy/app
+
+k8s-shell: ## shell into the app pod
+	kubectl -n myproject exec -it deploy/app -- bash
+
+k8s-seed: ## seed demo data into the cluster database
+	kubectl -n myproject exec deploy/app -- php artisan db:seed --force
+
+k8s-down: ## delete the kind cluster
+	./scripts/k8s/down.sh
+
+k8s-kafka-ui: ## port-forward Kafka UI to http://localhost:8082
+	kubectl -n myproject port-forward svc/kafka-ui 8082:8080
+
+k8s-render: ## render the local overlay without applying it
+	kubectl kustomize k8s/overlays/local
 
 # ── Kafka / outbox ───────────────────────────────────────────
 outbox-dispatch: ## deliver pending outbox rows now

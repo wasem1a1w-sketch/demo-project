@@ -1,0 +1,33 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: myproject
+  labels:
+    app.kubernetes.io/part-of: myproject
+  annotations:
+    # WebSocket connections are long-lived; keep the proxy from timing them out.
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
+    nginx.ingress.kubernetes.io/proxy-body-size: "20m"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: myproject.local
+      http:
+        paths:
+          # Reverb speaks the Pusher protocol under /app; route it before "/".
+          - path: /app
+            pathType: Prefix
+            backend:
+              service:
+                name: reverb
+                port:
+                  number: 8081
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: app
+                port:
+                  number: 8080
